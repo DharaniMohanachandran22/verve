@@ -1,20 +1,23 @@
 import { Controller, Post, Get, Delete, Patch, Body, Param, UseInterceptors, UploadedFile, Req, UseGuards, Res, NotFoundException, BadRequestException, HttpCode, HttpStatus } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags, ApiConsumes, ApiBody } from '@nestjs/swagger';
-import { diskStorage } from 'multer';
+import { memoryStorage } from 'multer';
 import type { Request, Response } from 'express';
 import { AttachmentsService } from './attachments.service';
 import { AuthGuard } from '../boards/guards/auth.guard';
+import { StorageService } from '../common/storage/storage.service';
 import * as path from 'path';
-import * as fs from 'fs';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'crypto';
 
 @ApiTags('attachments')
 @ApiBearerAuth()
 @UseGuards(AuthGuard)
 @Controller()
 export class AttachmentsController {
-    constructor(private readonly attachmentsService: AttachmentsService) { }
+    constructor(
+        private readonly attachmentsService: AttachmentsService,
+        private readonly storageService: StorageService,
+    ) { }
 
     @ApiOperation({ summary: 'Add an attachment to a card' })
     @ApiConsumes('multipart/form-data')
@@ -33,13 +36,7 @@ export class AttachmentsController {
     @Post('cards/:cardId/attachments')
     @UseInterceptors(
         FileInterceptor('file', {
-            storage: diskStorage({
-                destination: './uploads/attachments',
-                filename: (req, file, cb) => {
-                    const uniqueName = `${uuidv4()}${path.extname(file.originalname)}`;
-                    cb(null, uniqueName);
-                },
-            }),
+            storage: memoryStorage(),
             limits: {
                 fileSize: 10 * 1024 * 1024, // 10MB
             },
@@ -61,12 +58,16 @@ export class AttachmentsController {
         if (!file) throw new BadRequestException('File is required');
         const userId = (req as any).user.userId;
 
+        // Stored under a random key; the original name is kept only in the database.
+        const key = `attachments/${randomUUID()}${path.extname(file.originalname)}`;
+        await this.storageService.upload(key, file.buffer, file.mimetype);
+
         const metadata = {
-            filename: file.filename,
+            filename: path.basename(key),
             originalname: file.originalname,
             mimetype: file.mimetype,
             size: file.size,
-            path: file.path,
+            path: key,
         };
 
         return this.attachmentsService.createAttachment(cardId, userId, metadata);
@@ -93,12 +94,13 @@ export class AttachmentsController {
         const userId = (req as any).user.userId;
         const attachment = await this.attachmentsService.findById(attachmentId, userId);
 
-        const filePath = path.join(process.cwd(), attachment.path);
-        if (!fs.existsSync(filePath)) {
-            throw new NotFoundException('File not found on disk');
-        }
-
-        res.sendFile(filePath);
+        // Private bucket: redirect to a short-lived signed URL after the membership check above.
+        const url = await this.storageService.getSignedDownloadUrl(
+            attachment.path,
+            attachment.originalName,
+            attachment.mimeType,
+        );
+        return res.redirect(url);
     }
 
     @ApiOperation({ summary: 'Update attachment metadata (rename)' })

@@ -6,8 +6,7 @@ import { Card, CardDocument } from '../cards/schemas/card.schema';
 import { BoardsService } from '../boards/boards.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../notifications/schemas/notification.schema';
-import * as fs from 'fs';
-import * as path from 'path';
+import { StorageService } from '../common/storage/storage.service';
 
 export interface FileMetadata {
     filename: string;
@@ -24,6 +23,7 @@ export class AttachmentsService {
         @InjectModel(Card.name) private cardModel: Model<CardDocument>,
         private readonly boardsService: BoardsService,
         private readonly notificationsService: NotificationsService,
+        private readonly storageService: StorageService,
     ) { }
 
     async createAttachment(cardId: string, userId: string, file: FileMetadata): Promise<AttachmentDocument> {
@@ -119,11 +119,8 @@ export class AttachmentsService {
 
         // Author or owner check could be added, but for now member is enough as per general member requirements.
 
-        // Delete file from filesystem
-        const filePath = path.join(process.cwd(), attachment.path);
-        if (fs.existsSync(filePath)) {
-            fs.unlinkSync(filePath);
-        }
+        // Delete the stored file (S3 object or local file)
+        await this.storageService.delete(attachment.path);
 
         await this.attachmentModel.deleteOne({ _id: attachmentId }).exec();
     }
