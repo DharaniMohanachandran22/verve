@@ -17,8 +17,6 @@ services:
       - "3001:3001"
     depends_on:
       - mongo
-    volumes:
-      - uploads:/app/uploads
 
   client:
     build:
@@ -33,4 +31,3 @@ services:
 
 volumes:
   mongo_data:
-  uploads:

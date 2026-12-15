@@ -13,7 +13,7 @@ WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package*.json ./
-RUN mkdir -p uploads/attachments && chown -R node:node /app
+RUN chown -R node:node /app
 USER node
 EXPOSE 3001
 CMD ["node", "dist/main"]
