@@ -14,12 +14,14 @@ import { UsersService } from '../users/users.service';
 
 // SameSite=None is required for cross-origin cookie sending (Vercel → Render).
 // SameSite=Strict/Lax causes browsers to silently drop cookies on cross-site requests.
-const COOKIE_SAME_SITE: 'none' | 'lax' = process.env.NODE_ENV === 'production' ? 'none' : 'lax';
+// Browsers reject Secure cookies over plain HTTP, so they are disabled when the frontend is served over http://.
+const COOKIE_SECURE = process.env.NODE_ENV === 'production' && !process.env.FRONTEND_URL?.startsWith('http://');
+const COOKIE_SAME_SITE: 'none' | 'lax' = COOKIE_SECURE ? 'none' : 'lax';
 
 function cookieOptions(maxAge: number) {
     return {
         httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
+        secure: COOKIE_SECURE,
         sameSite: COOKIE_SAME_SITE,
         path: '/',
         maxAge,
@@ -199,7 +201,7 @@ export class AuthController {
 
         const clearOpts = {
             httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
+            secure: COOKIE_SECURE,
             sameSite: COOKIE_SAME_SITE,
             path: '/',
             expires: new Date(0),
