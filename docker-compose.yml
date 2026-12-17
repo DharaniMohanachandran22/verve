@@ -12,7 +12,9 @@ services:
     environment:
       PORT: 3001
       MONGODB_URI: mongodb://mongo:27017/verve
-      FRONTEND_URL: http://localhost:3000
+      FRONTEND_URL: ${FRONTEND_URL}
+      # Used for invite links
+      CLIENT_URL: ${FRONTEND_URL}
     ports:
       - "3001:3001"
     depends_on:
@@ -22,7 +24,7 @@ services:
     build:
       context: ./client
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:3001
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
     restart: unless-stopped
     ports:
       - "3000:3000"
